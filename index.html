@@ -6,16 +6,21 @@
 <meta name="referrer" content="strict-origin-when-cross-origin">
 <title>CleanFrame player</title>
 <style>html,body{margin:0;height:100%;background:#000;overflow:hidden}#p,iframe{position:absolute;top:0;left:0;width:100%;height:100%;border:0}</style>
+<link rel="preconnect" href="https://www.youtube-nocookie.com">
+<link rel="preconnect" href="https://www.youtube.com">
+<link rel="preconnect" href="https://i.ytimg.com">
+<link rel="preconnect" href="https://googleads.g.doubleclick.net">
+<link rel="preconnect" href="https://rr1---sn-x.googlevideo.com">
 </head>
 <body>
 <div id="p"></div>
 <script>
 /* Puente para el reproductor de YouTube: YouTube exige que el video esté dentro de una página web
-   (error 153 en apps instaladas). Uso: ?v=ID&preview=1  (preview = sin sonido, sin controles, en bucle).
+   (error 153 en apps instaladas). Uso: ?v=ID&preview=1  (preview = sin controles, en bucle, sin sonido; con &sound=1 el sonido se activa cuando empieza el video).
    Avisa a la página que lo contiene cuando empieza el video (no los anuncios): {cf:'yt', state:N}. */
 var q = {}, s = location.search.slice(1).split('&');
 for (var i = 0; i < s.length; i++) { var kv = s[i].split('='); if (kv[0]) q[decodeURIComponent(kv[0])] = decodeURIComponent(kv[1] || ''); }
-var v = (q.v || '').replace(/[^A-Za-z0-9_-]/g, ''), pv = q.preview === '1';
+var v = (q.v || '').replace(/[^A-Za-z0-9_-]/g, ''), pv = q.preview === '1', snd = q.sound === '1', unmuted = false;
 function tell(st) { try { parent.postMessage({ cf: 'yt', state: st, v: v }, '*'); } catch (e) {} }
 function onYouTubeIframeAPIReady() {
   if (!v) return;
@@ -26,7 +31,15 @@ function onYouTubeIframeAPIReady() {
     videoId: v, host: 'https://www.youtube-nocookie.com', playerVars: vars,
     events: {
       onReady: function (e) { if (pv) e.target.mute(); e.target.playVideo(); },
-      onStateChange: function (e) { tell(e.data); },
+      onStateChange: function (e) {
+        var p = e.target;
+        /* Arranca sin sonido (así la TV deja reproducir solo) y, con sound=1, lo activa al empezar el video. */
+        if (pv && snd && e.data === 1 && !unmuted) {
+          unmuted = true; p.unMute(); p.setVolume(100);
+          setTimeout(function () { if (p.getPlayerState() === 2) { p.mute(); p.playVideo(); } }, 700);
+        }
+        tell(e.data);
+      },
       onError: function (e) { tell('error:' + e.data); }
     }
   });
