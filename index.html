@@ -24,7 +24,7 @@ function tell(st) { try { parent.postMessage({ cf: 'yt', state: st, v: v }, '*')
 function onYouTubeIframeAPIReady() {
   if (!v) return;
   var vars = pv
-    ? { autoplay: 1, mute: 1, controls: 0, loop: 1, playlist: v, modestbranding: 1, rel: 0, playsinline: 1, iv_load_policy: 3, disablekb: 1, fs: 0 }
+    ? { autoplay: 1, mute: 1, controls: 0, modestbranding: 1, rel: 0, playsinline: 1, iv_load_policy: 3, disablekb: 1, fs: 0, cc_load_policy: 0 }
     : { autoplay: 1, controls: 1, rel: 0, playsinline: 1, modestbranding: 1 };
   new YT.Player('p', {
     videoId: v, host: 'https://www.youtube-nocookie.com', playerVars: vars,
@@ -33,6 +33,7 @@ function onYouTubeIframeAPIReady() {
       onStateChange: function (e) {
         var p = e.target;
         /* Arranca sin sonido (así la TV deja reproducir solo) y, con sound=1, lo activa al empezar el video. */
+        if (pv && e.data === 0) { p.seekTo(0); p.playVideo(); }   /* loop manual: evita los botones saltar/anterior del playlist */
         if (pv && snd && e.data === 1 && !unmuted) {
           unmuted = true; p.unMute(); p.setVolume(100);
           setTimeout(function () { if (p.getPlayerState() === 2) { p.mute(); p.playVideo(); } }, 700);
