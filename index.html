@@ -19,30 +19,48 @@
    Avisa a la página que lo contiene cuando empieza el video (no los anuncios): {cf:'yt', state:N}. */
 var q = {}, s = location.search.slice(1).split('&');
 for (var i = 0; i < s.length; i++) { var kv = s[i].split('='); if (kv[0]) q[decodeURIComponent(kv[0])] = decodeURIComponent(kv[1] || ''); }
-var v = (q.v || '').replace(/[^A-Za-z0-9_-]/g, ''), pv = q.preview === '1', snd = q.sound === '1', unmuted = false;
+var v = (q.v || '').replace(/[^A-Za-z0-9_-]/g, ''), persist = q.persist === '1', pv = q.preview === '1' || persist, snd = q.sound === '1', unmuted = false;
+var P = null, ready = false;
 function tell(st) { try { parent.postMessage({ cf: 'yt', state: st, v: v }, '*'); } catch (e) {} }
+/* persist=1: un solo reproductor que queda vivo; la app le manda {cf:'cmd', load:ID, sound:bool} o {cf:'cmd', stop:1}.
+   Cambiar de video así es mucho más rápido que crear un reproductor nuevo cada vez. */
+window.addEventListener('message', function (e) {
+  var d = e.data;
+  if (!persist || !d || d.cf !== 'cmd' || !P || !ready) return;
+  if (d.load) {
+    v = String(d.load).replace(/[^A-Za-z0-9_-]/g, ''); snd = !!d.sound; unmuted = false;
+    P.mute(); P.loadVideoById(v);
+  } else if (d.stop) { v = ''; P.mute(); P.stopVideo(); }
+});
 function onYouTubeIframeAPIReady() {
-  if (!v) return;
+  if (!v && !persist) return;
   var vars = pv
     ? { autoplay: 1, mute: 1, controls: 0, modestbranding: 1, rel: 0, playsinline: 1, iv_load_policy: 3, disablekb: 1, fs: 0, cc_load_policy: 0 }
     : { autoplay: 1, controls: 1, rel: 0, playsinline: 1, modestbranding: 1 };
-  new YT.Player('p', {
-    videoId: v, host: 'https://www.youtube-nocookie.com', playerVars: vars,
+  var cfg = {
+    host: 'https://www.youtube-nocookie.com', playerVars: vars,
     events: {
-      onReady: function (e) { if (pv) e.target.mute(); e.target.playVideo(); },
+      onReady: function (e) {
+        P = e.target; ready = true;
+        if (persist) { P.mute(); tell('ready'); return; }
+        if (pv) P.mute(); P.playVideo();
+      },
       onStateChange: function (e) {
         var p = e.target;
-        /* Arranca sin sonido (así la TV deja reproducir solo) y, con sound=1, lo activa al empezar el video. */
+        if (persist && !v) return;
+        /* Arranca sin sonido (así la TV deja reproducir solo) y, con sonido pedido, lo activa al empezar el video. */
         if (pv && e.data === 0) { p.seekTo(0); p.playVideo(); }   /* loop manual: evita los botones saltar/anterior del playlist */
         if (pv && snd && e.data === 1 && !unmuted) {
           unmuted = true; p.unMute(); p.setVolume(100);
-          setTimeout(function () { if (p.getPlayerState() === 2) { p.mute(); p.playVideo(); } }, 700);
+          setTimeout(function () { if (v && p.getPlayerState() === 2) { p.mute(); p.playVideo(); } }, 700);
         }
         tell(e.data);
       },
       onError: function (e) { tell('error:' + e.data); }
     }
-  });
+  };
+  if (v) cfg.videoId = v;
+  new YT.Player('p', cfg);
 }
 </script>
 <script src="https://www.youtube.com/iframe_api"></script>
